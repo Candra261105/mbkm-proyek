@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once '../includes/bootstrap.php';
+require_admin();
 require_once '../config.php';
 
 if (!isset($_SESSION['admin_logged_in'])) {
@@ -9,11 +10,13 @@ if (!isset($_SESSION['admin_logged_in'])) {
 
 $message = '';
 $error = '';
+$preview = [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') require_csrf();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
     $file = $_FILES['excel_file'];
     
-    if ($file['error'] === UPLOAD_ERR_OK) {
+    if ($file['error'] === UPLOAD_ERR_OK && $file['size'] <= 2097152) {
         $filename = $file['tmp_name'];
         $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
         
@@ -26,15 +29,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
                 
                 // Skip header row
                 $header = fgetcsv($handle);
+                if ($header) $header[0] = ltrim($header[0], "\xEF\xBB\xBF");
+                if ($header !== ['NIPD', 'Nama', 'Kelas', 'Jurusan', 'Angkatan']) {
+                    throw new InvalidArgumentException('Header CSV harus NIPD,Nama,Kelas,Jurusan,Angkatan.');
+                }
                 
                 $imported = 0;
                 $updated = 0;
                 $errors = 0;
+                $rows = 0;
+                $preview_only = isset($_POST['preview']);
                 
                 $pdo->beginTransaction();
                 
                 while (($data = fgetcsv($handle)) !== FALSE) {
-                    if (count($data) >= 4 && !empty(trim($data[0])) && !empty(trim($data[1]))) {
+                    if (++$rows > 5000) throw new InvalidArgumentException('Maksimum 5.000 baris per impor.');
+                    if (count($data) === 5 && trim($data[0]) !== '' && trim($data[1]) !== ''
+                        && trim($data[2]) !== '' && trim($data[3]) !== ''
+                        && strlen($data[0]) <= 20 && strlen($data[1]) <= 100
+                        && strlen($data[2]) <= 20 && strlen($data[3]) <= 50 && strlen($data[4]) <= 10
+                        && preg_match('//u', implode('', $data))) {
+                        if ($preview_only) {
+                            $imported++;
+                            if (count($preview) < 20) $preview[] = $data;
+                            continue;
+                        }
                         try {
                             // Check if NIPD already exists
                             $check_stmt = $pdo->prepare("SELECT id FROM students WHERE nipd = ?");
@@ -75,27 +94,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
                             $errors++;
                             // Continue processing other rows
                         }
-                    }
+                    } else { $errors++; }
                 }
                 
                 $pdo->commit();
+                audit_event('students_import');
                 fclose($handle);
                 
-                $message = "Import selesai! Berhasil menambah $imported data baru, mengupdate $updated data existing.";
+                $message = $preview_only
+                    ? "Pratinjau: $imported baris valid, $errors baris tidak valid. Belum ada data disimpan. Pilih ulang file yang sama lalu tekan Import Data."
+                    : "Import selesai! Berhasil menambah $imported data baru, mengupdate $updated data existing.";
                 if ($errors > 0) {
                     $message .= " $errors baris gagal diproses.";
                 }
                 
             } catch (Exception $e) {
-                if (isset($handle)) fclose($handle);
-                $pdo->rollBack();
-                $error = "Error: " . $e->getMessage();
+                if (isset($handle) && is_resource($handle)) fclose($handle);
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                error_log('Impor gagal: ' . $e->getMessage());
+                $error = $e instanceof InvalidArgumentException ? $e->getMessage() : 'Impor gagal. Periksa format CSV dan coba lagi.';
             }
         } else {
             $error = "Format file tidak didukung. Gunakan file CSV.";
         }
     } else {
-        $error = "Error upload file.";
+        $error = "Unggahan gagal atau melebihi 2 MB.";
     }
 }
 ?>
@@ -116,13 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
     </div>
 
     <div class="admin-container">
-        <div class="nav">
-            <a href="dashboard.php">Dashboard</a>
-            <a href="students.php">Data Siswa</a>
-            <a href="visits.php">Data Kunjungan</a>
-            <a href="reports.php">Laporan</a>
-            <a href="import.php" class="active">Import Data</a>
-        </div>
+        <?php require '../includes/navigation.php'; ?>
 
         <?php if ($message): ?>
             <div class="alert alert-success"><?php echo htmlspecialchars($message); ?></div>
@@ -131,15 +148,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
         <?php if ($error): ?>
             <div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div>
         <?php endif; ?>
+        <?php if ($preview): ?>
+            <div class="card table-responsive">
+                <h3>Pratinjau maksimal 20 baris (belum disimpan)</h3>
+                <table><thead><tr><th>NIPD</th><th>Nama</th><th>Kelas</th><th>Jurusan</th><th>Angkatan</th></tr></thead><tbody>
+                <?php foreach ($preview as $row): ?><tr><?php foreach ($row as $cell): ?><td><?= htmlspecialchars($cell, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td><?php endforeach; ?></tr><?php endforeach; ?>
+                </tbody></table>
+            </div>
+        <?php endif; ?>
 
         <div class="card">
             <h3>📤 Upload File CSV</h3>
             <form method="POST" enctype="multipart/form-data">
+                <?= csrf_field() ?>
+                <p>Maksimum 2 MB dan 5.000 baris. Gunakan template CSV UTF-8.</p>
                 <div class="form-group">
                     <label for="excel_file">Pilih File CSV:</label>
                     <input type="file" id="excel_file" name="excel_file" class="form-control" accept=".csv" required>
                 </div>
                 <button type="submit" class="btn btn-primary">Import Data</button>
+                <button type="submit" name="preview" value="1" class="btn btn-secondary">Pratinjau</button>
             </form>
         </div>
 
@@ -167,10 +195,10 @@ NIPD,Nama,Kelas,Jurusan,Angkatan<br>
                 <ul style="margin-left: 20px; margin-top: 10px;">
                     <li>File dapat ditumpuk untuk update data existing</li>
                     <li>Data dengan NIPD yang sama akan diupdate otomatis</li>
-                    <li>Tidak ada batas maksimum jumlah data</li>
+                    <li>Maksimum 2 MB dan 5.000 baris per file; pecah file besar sebelum mengunggah</li>
                     <li>Pastikan format NIPD konsisten</li>
                     <li>Gunakan encoding UTF-8 untuk karakter Indonesia</li>
-                    <li>Baris pertama akan diabaikan (header)</li>
+                    <li>Header harus persis NIPD,Nama,Kelas,Jurusan,Angkatan</li>
                 </ul>
             </div>
 

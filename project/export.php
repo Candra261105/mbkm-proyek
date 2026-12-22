@@ -1,125 +1,46 @@
 <?php
+require_once 'includes/bootstrap.php';
+require_admin();
 require_once 'config.php';
-
 $type = $_GET['type'] ?? 'visits';
+if (!in_array($type, ['students', 'visits'], true)) fail_request(422, 'Jenis ekspor tidak valid.');
+$query = $_GET;
 $period = $_GET['period'] ?? '';
-
-// Build filename
-$filename = '';
-$data = [];
-$headers = [];
-
+switch ($period) {
+    case 'today': $query['date_from'] = $query['date_to'] = date('Y-m-d'); break;
+    case 'week': $query['date_from'] = date('Y-m-d', strtotime('-6 days')); $query['date_to'] = date('Y-m-d'); break;
+    case 'month': $query['date_from'] = date('Y-m-01'); $query['date_to'] = date('Y-m-t'); break;
+    case 'year': $query['date_from'] = date('Y-01-01'); $query['date_to'] = date('Y-12-31'); break;
+    case '': break;
+    default: fail_request(422, 'Periode tidak valid.');
+}
+try {
+    [$where, $params] = $type === 'students' ? student_filters($query) : visit_filters($query);
+} catch (InvalidArgumentException $e) { fail_request(422, $e->getMessage()); }
+$pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
 if ($type === 'students') {
-    $filename = 'data_siswa_' . date('Y-m-d') . '.csv';
-    $headers = ['NIPD', 'Nama', 'Kelas', 'Jurusan', 'Angkatan', 'Tanggal Dibuat'];
-    
-    $stmt = $pdo->query("SELECT nipd, nama, kelas, jurusan, angkatan, created_at FROM students ORDER BY nama ASC");
-    $data = $stmt->fetchAll();
-    
-} else {
-    // Visits export
-    $where_clause = '';
-    $params = [];
-    
-    switch ($period) {
-        case 'today':
-            $where_clause = 'WHERE visit_date = CURDATE()';
-            $filename = 'kunjungan_hari_ini_' . date('Y-m-d') . '.csv';
-            break;
-        case 'week':
-            $where_clause = 'WHERE visit_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)';
-            $filename = 'kunjungan_minggu_ini_' . date('Y-m-d') . '.csv';
-            break;
-        case 'month':
-            $where_clause = 'WHERE MONTH(visit_date) = MONTH(CURDATE()) AND YEAR(visit_date) = YEAR(CURDATE())';
-            $filename = 'kunjungan_bulan_ini_' . date('Y-m') . '.csv';
-            break;
-        case 'year':
-            $where_clause = 'WHERE YEAR(visit_date) = YEAR(CURDATE())';
-            $filename = 'kunjungan_tahun_ini_' . date('Y') . '.csv';
-            break;
-        default:
-            $filename = 'semua_kunjungan_' . date('Y-m-d') . '.csv';
-    }
-    
-    // Apply additional filters from URL
-    $additional_filters = [];
-    if (isset($_GET['date_from']) && $_GET['date_from']) {
-        $additional_filters[] = "visit_date >= ?";
-        $params[] = $_GET['date_from'];
-    }
-    if (isset($_GET['date_to']) && $_GET['date_to']) {
-        $additional_filters[] = "visit_date <= ?";
-        $params[] = $_GET['date_to'];
-    }
-    if (isset($_GET['type']) && $_GET['type']) {
-        $additional_filters[] = "type = ?";
-        $params[] = $_GET['type'];
-    }
-    if (isset($_GET['activity']) && $_GET['activity']) {
-        $additional_filters[] = "activity = ?";
-        $params[] = $_GET['activity'];
-    }
-    
-    if (!empty($additional_filters)) {
-        if ($where_clause) {
-            $where_clause .= ' AND ' . implode(' AND ', $additional_filters);
-        } else {
-            $where_clause = 'WHERE ' . implode(' AND ', $additional_filters);
-        }
-    }
-    
-    $headers = ['Tanggal', 'Waktu', 'Nama', 'Tipe', 'NIPD', 'Kelas', 'Jurusan', 'Alamat', 'Instansi', 'Aktivitas'];
-    
-    $stmt = $pdo->prepare("
-        SELECT visit_date, visit_time, nama, type, nipd, kelas, jurusan, alamat, instansi, activity 
-        FROM visits 
-        $where_clause 
-        ORDER BY visit_date DESC, visit_time DESC
-    ");
+    $stmt = $pdo->prepare("SELECT nipd, nama, kelas, jurusan, angkatan, created_at FROM students $where ORDER BY nama");
     $stmt->execute($params);
-    $data = $stmt->fetchAll();
+    $headers = ['NIPD', 'Nama', 'Kelas', 'Jurusan', 'Angkatan', 'Tanggal Dibuat'];
+} else {
+    $stmt = $pdo->prepare("SELECT visit_date, visit_time, nama, type, nipd, kelas, jurusan, alamat, instansi, activity FROM visits $where ORDER BY visit_date DESC, visit_time DESC");
+    $stmt->execute($params);
+    $headers = ['Tanggal', 'Waktu', 'Nama', 'Tipe', 'NIPD', 'Kelas', 'Jurusan', 'Alamat', 'Instansi', 'Aktivitas'];
 }
-
-// Set headers for CSV download
+audit_event('export_' . $type);
 header('Content-Type: text/csv; charset=utf-8');
-header('Content-Disposition: attachment; filename="' . $filename . '"');
-
-// Create file pointer connected to the output stream
+header('Content-Disposition: attachment; filename="' . $type . '_' . date('Y-m-d') . '.csv"');
 $output = fopen('php://output', 'w');
-
-// Add BOM for UTF-8
-fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF));
-
-// Add CSV headers
+fwrite($output, "\xEF\xBB\xBF");
 fputcsv($output, $headers);
-
-// Add data
-foreach ($data as $row) {
-    if ($type === 'students') {
-        fputcsv($output, [
-            $row['nipd'],
-            $row['nama'],
-            $row['kelas'],
-            $row['jurusan'],
-            $row['angkatan'],
-            formatDate($row['created_at'])
-        ]);
-    } else {
-        fputcsv($output, [
-            formatDate($row['visit_date']),
-            formatTime($row['visit_time']),
-            $row['nama'],
-            $row['type'] === 'student' ? 'Siswa' : 'Tamu',
-            $row['nipd'],
-            $row['kelas'],
-            $row['jurusan'],
-            $row['alamat'],
-            $row['instansi'],
-            ucfirst($row['activity'])
-        ]);
+while ($row = $stmt->fetch(PDO::FETCH_NUM)) {
+    if ($type === 'students') $row[5] = formatDate($row[5]);
+    else {
+        $row[0] = formatDate($row[0]);
+        $row[1] = formatTime($row[1]);
+        $row[3] = $row[3] === 'student' ? 'Siswa' : 'Tamu';
+        $row[9] = ucfirst($row[9]);
     }
+    fputcsv($output, array_map('csv_cell', $row));
 }
-
 fclose($output);
-?>

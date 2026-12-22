@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once '../includes/bootstrap.php';
 require_once '../config.php';
 
 if (isset($_SESSION['admin_logged_in'])) {
@@ -10,13 +10,23 @@ if (isset($_SESSION['admin_logged_in'])) {
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $username = sanitize($_POST['username'] ?? '');
-    $password = $_POST['password'] ?? '';
-
-    // Simple authentication (you can enhance this with database)
-    if ($username === 'admin' && $password === 'admin123') {
+    require_csrf();
+    rate_limit($pdo, 'login', 10, 900);
+    $username = is_string($_POST['username'] ?? null) ? trim($_POST['username']) : '';
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    $stmt = $pdo->prepare('SELECT id, username, password FROM admin WHERE username = ?');
+    $stmt->execute([substr($username, 0, 50)]);
+    $admin = $stmt->fetch();
+    // Hash dummy agar jalur akun yang tidak ada tetap menjalankan password_verify.
+    $hash = $admin['password'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
+    $verified = password_verify(substr($password, 0, 73), $hash);
+    if ($verified && $admin && strlen($password) <= 72 && strlen($username) <= 50) {
+        session_regenerate_id(true);
+        unset($_SESSION['csrf']);
         $_SESSION['admin_logged_in'] = true;
+        $_SESSION['admin_id'] = $admin['id'];
         $_SESSION['admin_username'] = $username;
+        audit_event('login_success');
         header('Location: dashboard.php');
         exit;
     } else {
@@ -46,13 +56,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php endif; ?>
 
             <form method="POST">
+                <?= csrf_field() ?>
                 <div class="form-group">
                     <label for="username">Username:</label>
-                    <input type="text" id="username" name="username" class="form-control" required value="admin">
+                    <input type="text" id="username" name="username" class="form-control" required maxlength="50" autocomplete="username">
                 </div>
                 <div class="form-group">
                     <label for="password">Password:</label>
-                    <input type="password" id="password" name="password" class="form-control" required value="admin123">
+                    <input type="password" id="password" name="password" class="form-control" required maxlength="72" autocomplete="current-password">
                 </div>
                 <button type="submit" class="btn btn-primary" style="width: 100%;">Login</button>
             </form>

@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once '../includes/bootstrap.php';
+require_admin();
 require_once '../config.php';
 
 if (!isset($_SESSION['admin_logged_in'])) {
@@ -11,27 +12,29 @@ $message = '';
 $error = '';
 
 // Handle delete
-if (isset($_GET['delete'])) {
-    $id = (int)$_GET['delete'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') require_csrf();
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete'])) {
+    $id = (int)$_POST['delete'];
     try {
         $stmt = $pdo->prepare("DELETE FROM students WHERE id = ?");
         $stmt->execute([$id]);
+        audit_event('student_delete');
         $message = "Data siswa berhasil dihapus.";
     } catch (Exception $e) {
-        $error = "Error: " . $e->getMessage();
+        error_log($e->getMessage());
+        $error = "Data gagal dihapus. Hubungi petugas.";
     }
 }
 
 // Handle add/edit
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete'])) {
     $id = (int)($_POST['id'] ?? 0);
-    $nipd = sanitize($_POST['nipd']);
-    $nama = sanitize($_POST['nama']);
-    $kelas = sanitize($_POST['kelas']);
-    $jurusan = sanitize($_POST['jurusan']);
-    $angkatan = sanitize($_POST['angkatan']);
-    
     try {
+        $nipd = post_text('nipd', 20);
+        $nama = post_text('nama', 100);
+        $kelas = post_text('kelas', 20);
+        $jurusan = post_text('jurusan', 50);
+        $angkatan = post_text('angkatan', 10, false);
         if ($id > 0) {
             // Update
             $stmt = $pdo->prepare("UPDATE students SET nipd = ?, nama = ?, kelas = ?, jurusan = ?, angkatan = ? WHERE id = ?");
@@ -44,7 +47,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = "Data siswa berhasil ditambahkan.";
         }
     } catch (Exception $e) {
-        $error = "Error: " . $e->getMessage();
+        error_log($e->getMessage());
+        $error = $e instanceof InvalidArgumentException ? $e->getMessage() : "Data gagal disimpan. Periksa NIPD yang mungkin sudah digunakan.";
     }
 }
 
@@ -59,15 +63,18 @@ if (isset($_GET['edit'])) {
 
 // Get all students
 $search = $_GET['search'] ?? '';
-$where = '';
-$params = [];
+if (!is_string($search) || strlen($search) > 200) fail_request(422, 'Pencarian tidak valid.');
+try { [$where, $params] = student_filters($_GET); }
+catch (InvalidArgumentException $e) { fail_request(422, $e->getMessage()); }
+$classes = $pdo->query('SELECT DISTINCT kelas FROM students ORDER BY kelas')->fetchAll(PDO::FETCH_COLUMN);
+$majors = $pdo->query('SELECT DISTINCT jurusan FROM students ORDER BY jurusan')->fetchAll(PDO::FETCH_COLUMN);
 
-if ($search) {
-    $where = "WHERE nipd LIKE ? OR nama LIKE ? OR kelas LIKE ? OR jurusan LIKE ?";
-    $params = ["%$search%", "%$search%", "%$search%", "%$search%"];
-}
-
-$stmt = $pdo->prepare("SELECT * FROM students $where ORDER BY nama ASC");
+$count_stmt = $pdo->prepare("SELECT COUNT(*) FROM students $where");
+$count_stmt->execute($params);
+$total_students = (int)$count_stmt->fetchColumn();
+$page = max(1, min((int)($_GET['page'] ?? 1), max(1, (int)ceil($total_students / 20))));
+$offset = ($page - 1) * 20;
+$stmt = $pdo->prepare("SELECT * FROM students $where ORDER BY nama ASC LIMIT 20 OFFSET $offset");
 $stmt->execute($params);
 $students = $stmt->fetchAll();
 ?>
@@ -88,13 +95,7 @@ $students = $stmt->fetchAll();
     </div>
 
     <div class="admin-container">
-        <div class="nav">
-            <a href="dashboard.php">Dashboard</a>
-            <a href="students.php" class="active">Data Siswa</a>
-            <a href="visits.php">Data Kunjungan</a>
-            <a href="reports.php">Laporan</a>
-            <a href="import.php">Import Data</a>
-        </div>
+        <?php require '../includes/navigation.php'; ?>
 
         <?php if ($message): ?>
             <div class="alert alert-success"><?php echo htmlspecialchars($message); ?></div>
@@ -108,6 +109,7 @@ $students = $stmt->fetchAll();
         <div class="card">
             <h3><?php echo $edit_student ? 'Edit' : 'Tambah'; ?> Data Siswa</h3>
             <form method="POST">
+                <?= csrf_field() ?>
                 <?php if ($edit_student): ?>
                     <input type="hidden" name="id" value="<?php echo $edit_student['id']; ?>">
                 <?php endif; ?>
@@ -154,9 +156,15 @@ $students = $stmt->fetchAll();
         <!-- Search and List -->
         <div class="card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 15px;">
-                <h3>Daftar Siswa (<?php echo count($students); ?> siswa)</h3>
+                <h3>Daftar Siswa (<?php echo $total_students; ?> siswa)</h3>
                 <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                     <form method="GET" style="display: flex; gap: 10px;">
+                        <?php foreach (['kelas' => $classes, 'jurusan' => $majors] as $field => $choices): ?>
+                        <select name="<?= $field ?>" class="form-control" aria-label="Filter <?= $field ?>">
+                            <option value="">Semua <?= $field ?></option>
+                            <?php foreach ($choices as $choice): ?><option value="<?= htmlspecialchars($choice) ?>" <?= ($_GET[$field] ?? '') === $choice ? 'selected' : '' ?>><?= htmlspecialchars($choice) ?></option><?php endforeach; ?>
+                        </select>
+                        <?php endforeach; ?>
                         <input type="text" name="search" placeholder="Cari siswa..." class="form-control" 
                                value="<?php echo htmlspecialchars($search); ?>" style="width: 200px;">
                         <button type="submit" class="btn btn-primary">Cari</button>
@@ -164,7 +172,7 @@ $students = $stmt->fetchAll();
                             <a href="students.php" class="btn btn-secondary">Reset</a>
                         <?php endif; ?>
                     </form>
-                    <a href="../export.php?type=students" class="btn btn-success">Export Excel</a>
+                    <a href="../export.php?<?= htmlspecialchars(http_build_query(array_merge($_GET, ['type' => 'students']))) ?>" class="btn btn-success">Export CSV</a>
                 </div>
             </div>
 
@@ -190,8 +198,10 @@ $students = $stmt->fetchAll();
                             <td><?php echo htmlspecialchars($student['angkatan']); ?></td>
                             <td>
                                 <a href="?edit=<?php echo $student['id']; ?>" class="btn btn-primary" style="padding: 5px 10px; font-size: 12px;">Edit</a>
-                                <a href="?delete=<?php echo $student['id']; ?>" class="btn btn-danger" style="padding: 5px 10px; font-size: 12px;" 
-                                   onclick="return confirmDelete(<?php echo $student['id']; ?>, '<?php echo htmlspecialchars($student['nama']); ?>')">Hapus</a>
+                                <form method="post" style="display:inline">
+                                    <?= csrf_field() ?>
+                                    <button name="delete" value="<?= (int)$student['id'] ?>" data-delete-name="<?= htmlspecialchars($student['nama'], ENT_QUOTES, 'UTF-8') ?>" class="btn btn-danger" style="padding:5px 10px;font-size:12px">Hapus</button>
+                                </form>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -206,6 +216,10 @@ $students = $stmt->fetchAll();
                     </tbody>
                 </table>
             </div>
+            <p>Halaman <?= $page ?> dari <?= max(1, (int)ceil($total_students / 20)) ?>.
+                <?php if ($page > 1): ?><a href="?<?= htmlspecialchars(http_build_query(array_merge($_GET, ['page' => $page - 1]))) ?>">Sebelumnya</a><?php endif; ?>
+                <?php if ($page * 20 < $total_students): ?><a href="?<?= htmlspecialchars(http_build_query(array_merge($_GET, ['page' => $page + 1]))) ?>">Berikutnya</a><?php endif; ?>
+            </p>
         </div>
     </div>
 

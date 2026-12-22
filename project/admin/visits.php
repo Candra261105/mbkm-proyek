@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once '../includes/bootstrap.php';
+require_admin();
 require_once '../config.php';
 
 if (!isset($_SESSION['admin_logged_in'])) {
@@ -8,60 +9,30 @@ if (!isset($_SESSION['admin_logged_in'])) {
 }
 
 // Handle delete
-if (isset($_GET['delete'])) {
-    $id = (int)$_GET['delete'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') require_csrf();
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete'])) {
+    $id = (int)$_POST['delete'];
     try {
         $stmt = $pdo->prepare("DELETE FROM visits WHERE id = ?");
         $stmt->execute([$id]);
+        audit_event('visit_delete');
         $message = "Data kunjungan berhasil dihapus.";
     } catch (Exception $e) {
-        $error = "Error: " . $e->getMessage();
+        error_log($e->getMessage());
+        $error = "Data gagal dihapus. Hubungi petugas.";
     }
 }
 
 // Get filters
 $date_from = $_GET['date_from'] ?? '';
 $date_to = $_GET['date_to'] ?? '';
-$type = $_GET['type'] ?? '';
+$type = $_GET['visitor_type'] ?? '';
 $activity = $_GET['activity'] ?? '';
 $search = $_GET['search'] ?? '';
 
-// Build query
-$where_conditions = [];
-$params = [];
-
-if ($date_from) {
-    $where_conditions[] = "visit_date >= ?";
-    $params[] = $date_from;
-}
-
-if ($date_to) {
-    $where_conditions[] = "visit_date <= ?";
-    $params[] = $date_to;
-}
-
-if ($type) {
-    $where_conditions[] = "type = ?";
-    $params[] = $type;
-}
-
-if ($activity) {
-    $where_conditions[] = "activity = ?";
-    $params[] = $activity;
-}
-
-if ($search) {
-    $where_conditions[] = "(nama LIKE ? OR nipd LIKE ? OR kelas LIKE ? OR alamat LIKE ?)";
-    $params[] = "%$search%";
-    $params[] = "%$search%";
-    $params[] = "%$search%";
-    $params[] = "%$search%";
-}
-
-$where_clause = '';
-if (!empty($where_conditions)) {
-    $where_clause = 'WHERE ' . implode(' AND ', $where_conditions);
-}
+try {
+    [$where_clause, $params] = visit_filters($_GET);
+} catch (InvalidArgumentException $e) { fail_request(422, $e->getMessage()); }
 
 // Get total count
 $count_stmt = $pdo->prepare("SELECT COUNT(*) FROM visits $where_clause");
@@ -69,7 +40,7 @@ $count_stmt->execute($params);
 $total_visits = $count_stmt->fetchColumn();
 
 // Pagination
-$page = (int)($_GET['page'] ?? 1);
+$page = max(1, min((int)($_GET['page'] ?? 1), max(1, (int)ceil($total_visits / 20))));
 $per_page = 20;
 $offset = ($page - 1) * $per_page;
 $total_pages = ceil($total_visits / $per_page);
@@ -101,13 +72,7 @@ $visits = $stmt->fetchAll();
     </div>
 
     <div class="admin-container">
-        <div class="nav">
-            <a href="dashboard.php">Dashboard</a>
-            <a href="students.php">Data Siswa</a>
-            <a href="visits.php" class="active">Data Kunjungan</a>
-            <a href="reports.php">Laporan</a>
-            <a href="import.php">Import Data</a>
-        </div>
+        <?php require '../includes/navigation.php'; ?>
 
         <!-- Filters -->
         <div class="card">
@@ -124,7 +89,7 @@ $visits = $stmt->fetchAll();
                     </div>
                     <div class="form-group">
                         <label for="type">Tipe:</label>
-                        <select id="type" name="type" class="form-control">
+                        <select id="type" name="visitor_type" class="form-control">
                             <option value="">Semua</option>
                             <option value="student" <?php echo $type === 'student' ? 'selected' : ''; ?>>Siswa</option>
                             <option value="guest" <?php echo $type === 'guest' ? 'selected' : ''; ?>>Tamu</option>
@@ -148,7 +113,7 @@ $visits = $stmt->fetchAll();
                 <div>
                     <button type="submit" class="btn btn-primary">Filter</button>
                     <a href="visits.php" class="btn btn-secondary">Reset</a>
-                    <a href="../export.php?type=visits<?php echo http_build_query($_GET) ? '&' . http_build_query($_GET) : ''; ?>" class="btn btn-success">Export Excel</a>
+                    <a href="../export.php?<?= htmlspecialchars(http_build_query(array_merge($_GET, ['type' => 'visits']))) ?>" class="btn btn-success">Export CSV</a>
                 </div>
             </form>
         </div>
@@ -227,9 +192,10 @@ $visits = $stmt->fetchAll();
                                 </span>
                             </td>
                             <td>
-                                <a href="?delete=<?php echo $visit['id']; ?>&<?php echo http_build_query($_GET); ?>" 
-                                   class="btn btn-danger" style="padding: 5px 10px; font-size: 12px;" 
-                                   onclick="return confirmDelete(<?php echo $visit['id']; ?>, '<?php echo htmlspecialchars($visit['nama']); ?>')">Hapus</a>
+                                <form method="post" style="display:inline">
+                                    <?= csrf_field() ?>
+                                    <button name="delete" value="<?= (int)$visit['id'] ?>" data-delete-name="<?= htmlspecialchars($visit['nama'], ENT_QUOTES, 'UTF-8') ?>" class="btn btn-danger" style="padding:5px 10px;font-size:12px">Hapus</button>
+                                </form>
                             </td>
                         </tr>
                         <?php endforeach; ?>

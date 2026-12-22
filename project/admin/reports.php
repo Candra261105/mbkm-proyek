@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once '../includes/bootstrap.php';
+require_admin();
 require_once '../config.php';
 
 if (!isset($_SESSION['admin_logged_in'])) {
@@ -28,7 +29,7 @@ for ($i = 6; $i >= 0; $i--) {
 // Monthly data (last 12 months)
 $monthly_data = [];
 for ($i = 11; $i >= 0; $i--) {
-    $date = date('Y-m', strtotime("-$i months"));
+    $date = date('Y-m', strtotime("-$i months", strtotime(date('Y-m-01'))));
     $stmt = $pdo->prepare("SELECT COUNT(*) FROM visits WHERE DATE_FORMAT(visit_date, '%Y-%m') = ?");
     $stmt->execute([$date]);
     $count = $stmt->fetchColumn();
@@ -95,7 +96,7 @@ $top_jurusan = $pdo->query("
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Laporan - Sistem Kunjungan Perpustakaan</title>
     <link rel="stylesheet" href="../assets/style.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="../assets/chart.umd.js"></script>
 </head>
 <body style="background: #f5f5f5;">
     <div class="admin-header">
@@ -105,19 +106,16 @@ $top_jurusan = $pdo->query("
     </div>
 
     <div class="admin-container">
-        <div class="nav">
-            <a href="dashboard.php">Dashboard</a>
-            <a href="students.php">Data Siswa</a>
-            <a href="visits.php">Data Kunjungan</a>
-            <a href="reports.php" class="active">Laporan</a>
-            <a href="import.php">Import Data</a>
-        </div>
+        <?php require '../includes/navigation.php'; ?>
 
         <!-- Export Options -->
         <div class="card">
-            <h3></h3>
+            <h3>Ekspor kunjungan (CSV)</h3>
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                
+                <a class="btn btn-success" href="../export.php?type=visits&amp;period=today">Hari ini</a>
+                <a class="btn btn-success" href="../export.php?type=visits&amp;period=week">7 hari terakhir</a>
+                <a class="btn btn-success" href="../export.php?type=visits&amp;period=month">Bulan ini</a>
+                <a class="btn btn-success" href="../export.php?type=visits&amp;period=year">Tahun ini</a>
             </div>
         </div>
 

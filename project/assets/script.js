@@ -1,4 +1,4 @@
-function switchTab(tab) {
+function switchTab(event, tab) {
     // Remove active class from all tabs and contents
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
@@ -91,7 +91,7 @@ function submitGuestForm(event) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            const details = `${data.alamat} | Berkunjung`;
+            const details = 'Berkunjung';
             showWelcome(data.nama, details);
         } else {
             alert(data.message);
@@ -110,6 +110,11 @@ function submitGuestForm(event) {
 
 // Auto-focus on first input when page loads
 document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('[data-delete-name]').forEach(button => {
+        button.addEventListener('click', event => {
+            if (!confirmDelete(button.value, button.dataset.deleteName)) event.preventDefault();
+        });
+    });
     const firstInput = document.querySelector('.tab-content.active input');
     if (firstInput) {
         firstInput.focus();

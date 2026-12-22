@@ -1,0 +1,52 @@
+name: PHP MySQL regression
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-database
+          MYSQL_DATABASE: library_visitor_system
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      DB_DSN: mysql:host=127.0.0.1;dbname=library_visitor_system;charset=utf8mb4
+      DB_USER: root
+      DB_PASSWORD: ci-only-database
+      TEST_ADMIN_USER: ci_admin
+      TEST_ALLOW_WRITES: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Runtime dan lint
+        run: |
+          php --version
+          php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);'
+          find project scripts tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          node --check project/assets/script.js
+          php tests/unit.php
+      - name: Database uji dan admin sementara
+        run: |
+          export MYSQL_PWD="$DB_PASSWORD"
+          mysql -h 127.0.0.1 -u root < database/schema.sql
+          mysql -h 127.0.0.1 -u root library_visitor_system < database/002_security.sql
+          mysql -h 127.0.0.1 -u root library_visitor_system < database/sample.sql
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "TEST_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+          ADMIN_PASSWORD="$password" php scripts/create-admin.php "$TEST_ADMIN_USER"
+      - name: Tes integrasi HTTP dan MySQL
+        run: |
+          php -S 127.0.0.1:8765 -t project > /tmp/library-test.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for attempt in 1 2 3 4 5; do
+            if curl -fsS http://127.0.0.1:8765/ > /dev/null; then break; fi
+            sleep 1
+          done
+          python3 tests/integration.py

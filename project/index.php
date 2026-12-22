@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/includes/bootstrap.php'; ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -15,16 +16,17 @@
 
         <div class="card">
             <div class="tabs">
-                <button class="tab active" onclick="switchTab('student')">Siswa</button>
-                <button class="tab" onclick="switchTab('guest')">Tamu</button>
+                <button class="tab active" onclick="switchTab(event, 'student')">Siswa</button>
+                <button class="tab" onclick="switchTab(event, 'guest')">Tamu</button>
             </div>
 
             <!-- Form Siswa -->
             <div id="student-tab" class="tab-content active">
                 <form id="studentForm" onsubmit="submitStudentForm(event)">
+                    <?= csrf_field() ?>
                     <div class="form-group">
                         <label for="nipd">NIPD:</label>
-                        <input type="text" id="nipd" name="nipd" class="form-control" required placeholder="Masukkan NIPD">
+                        <input type="text" id="nipd" name="nipd" class="form-control" required maxlength="20" inputmode="numeric" autocomplete="off" placeholder="Masukkan NIPD">
                     </div>
                     <div class="form-group">
                         <label>Aktivitas:</label>
@@ -46,6 +48,7 @@
             <!-- Form Tamu -->
             <div id="guest-tab" class="tab-content">
                 <form id="guestForm" onsubmit="submitGuestForm(event)">
+                    <?= csrf_field() ?>
                     <div class="form-group">
                         <label for="guest_nama">Nama:</label>
                         <input type="text" id="guest_nama" name="nama" class="form-control" required placeholder="Masukkan nama lengkap">

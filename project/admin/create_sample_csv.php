@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once '../includes/bootstrap.php';
+require_admin();
 
 if (!isset($_SESSION['admin_logged_in'])) {
     header('Location: login.php');

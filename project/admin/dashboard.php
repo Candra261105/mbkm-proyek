@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once '../includes/bootstrap.php';
+require_admin();
 require_once '../config.php';
 
 if (!isset($_SESSION['admin_logged_in'])) {
@@ -29,20 +30,14 @@ $this_month_visits = $pdo->query("SELECT COUNT(*) FROM visits WHERE MONTH(visit_
                 <h1>📊 Dashboard Admin</h1>
                 <div>
                     <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['admin_username']); ?></span>
-                    <a href="logout.php" class="btn btn-secondary" style="margin-left: 10px;">Logout</a>
+                    <form method="post" action="logout.php" style="display:inline"><?= csrf_field() ?><button class="btn btn-secondary" style="margin-left: 10px;">Logout</button></form>
                 </div>
             </div>
         </div>
     </div>
 
     <div class="admin-container">
-        <div class="nav">
-            <a href="dashboard.php" class="active">Dashboard</a>
-            <a href="students.php">Data Siswa</a>
-            <a href="visits.php">Data Kunjungan</a>
-            <a href="reports.php">Laporan</a>
-            <a href="import.php">Import Data</a>
-        </div>
+        <?php require '../includes/navigation.php'; ?>
 
         <div class="stats">
             <div class="stat-card">
