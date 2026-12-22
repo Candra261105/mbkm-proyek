@@ -50,3 +50,4 @@ jobs:
             sleep 1
           done
           python3 tests/integration.py
+          python3 tests/deep_integration.py

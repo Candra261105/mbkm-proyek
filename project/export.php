@@ -32,7 +32,7 @@ header('Content-Type: text/csv; charset=utf-8');
 header('Content-Disposition: attachment; filename="' . $type . '_' . date('Y-m-d') . '.csv"');
 $output = fopen('php://output', 'w');
 fwrite($output, "\xEF\xBB\xBF");
-fputcsv($output, $headers);
+fputcsv($output, $headers, ',', '"', '');
 while ($row = $stmt->fetch(PDO::FETCH_NUM)) {
     if ($type === 'students') $row[5] = formatDate($row[5]);
     else {
@@ -41,6 +41,6 @@ while ($row = $stmt->fetch(PDO::FETCH_NUM)) {
         $row[3] = $row[3] === 'student' ? 'Siswa' : 'Tamu';
         $row[9] = ucfirst($row[9]);
     }
-    fputcsv($output, array_map('csv_cell', $row));
+    fputcsv($output, array_map('csv_cell', $row), ',', '"', '');
 }
 fclose($output);

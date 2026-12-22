@@ -3,6 +3,7 @@ require_once '../includes/bootstrap.php';
 require_once '../config.php';
 
 if (isset($_SESSION['admin_logged_in'])) {
+    require_admin();
     header('Location: dashboard.php');
     exit;
 }
@@ -25,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['csrf']);
         $_SESSION['admin_logged_in'] = true;
         $_SESSION['admin_id'] = $admin['id'];
+        $_SESSION['admin_auth_stamp'] = hash('sha256', $admin['password']);
         $_SESSION['admin_username'] = $username;
         audit_event('login_success');
         header('Location: dashboard.php');

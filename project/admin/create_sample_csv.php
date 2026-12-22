@@ -18,7 +18,7 @@ $output = fopen('php://output', 'w');
 fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF));
 
 // Add CSV headers
-fputcsv($output, ['NIPD', 'Nama', 'Kelas', 'Jurusan', 'Angkatan']);
+fputcsv($output, ['NIPD', 'Nama', 'Kelas', 'Jurusan', 'Angkatan'], ',', '"', '');
 
 // Add sample data
 $sample_data = [
@@ -30,7 +30,7 @@ $sample_data = [
 ];
 
 foreach ($sample_data as $row) {
-    fputcsv($output, $row);
+    fputcsv($output, $row, ',', '"', '');
 }
 
 fclose($output);

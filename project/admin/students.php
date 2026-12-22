@@ -2,6 +2,10 @@
 require_once '../includes/bootstrap.php';
 require_admin();
 require_once '../config.php';
+try { [$where, $params] = student_filters($_GET); }
+catch (InvalidArgumentException $e) { fail_request(422, $e->getMessage()); }
+$search = $_GET['search'] ?? '';
+$edit_id = isset($_GET['edit']) ? record_id($_GET['edit']) : null;
 
 if (!isset($_SESSION['admin_logged_in'])) {
     header('Location: login.php');
@@ -14,10 +18,11 @@ $error = '';
 // Handle delete
 if ($_SERVER['REQUEST_METHOD'] === 'POST') require_csrf();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete'])) {
-    $id = (int)$_POST['delete'];
+    $id = record_id($_POST['delete']);
     try {
         $stmt = $pdo->prepare("DELETE FROM students WHERE id = ?");
         $stmt->execute([$id]);
+        if ($stmt->rowCount() === 0) fail_request(404, 'Data siswa tidak ditemukan.');
         audit_event('student_delete');
         $message = "Data siswa berhasil dihapus.";
     } catch (Exception $e) {
@@ -28,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete'])) {
 
 // Handle add/edit
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete'])) {
-    $id = (int)($_POST['id'] ?? 0);
+    $id = isset($_POST['id']) ? record_id($_POST['id']) : 0;
     try {
         $nipd = post_text('nipd', 20);
         $nama = post_text('nama', 100);
@@ -36,6 +41,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete'])) {
         $jurusan = post_text('jurusan', 50);
         $angkatan = post_text('angkatan', 10, false);
         if ($id > 0) {
+            $exists = $pdo->prepare('SELECT id FROM students WHERE id = ?');
+            $exists->execute([$id]);
+            if (!$exists->fetchColumn()) fail_request(404, 'Data siswa tidak ditemukan.');
             // Update
             $stmt = $pdo->prepare("UPDATE students SET nipd = ?, nama = ?, kelas = ?, jurusan = ?, angkatan = ? WHERE id = ?");
             $stmt->execute([$nipd, $nama, $kelas, $jurusan, $angkatan, $id]);
@@ -54,18 +62,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete'])) {
 
 // Get student for edit
 $edit_student = null;
-if (isset($_GET['edit'])) {
-    $id = (int)$_GET['edit'];
+if ($edit_id !== null) {
+    $id = $edit_id;
     $stmt = $pdo->prepare("SELECT * FROM students WHERE id = ?");
     $stmt->execute([$id]);
     $edit_student = $stmt->fetch();
+    if (!$edit_student) fail_request(404, 'Data siswa tidak ditemukan.');
 }
 
 // Get all students
-$search = $_GET['search'] ?? '';
-if (!is_string($search) || strlen($search) > 200) fail_request(422, 'Pencarian tidak valid.');
-try { [$where, $params] = student_filters($_GET); }
-catch (InvalidArgumentException $e) { fail_request(422, $e->getMessage()); }
 $classes = $pdo->query('SELECT DISTINCT kelas FROM students ORDER BY kelas')->fetchAll(PDO::FETCH_COLUMN);
 $majors = $pdo->query('SELECT DISTINCT jurusan FROM students ORDER BY jurusan')->fetchAll(PDO::FETCH_COLUMN);
 

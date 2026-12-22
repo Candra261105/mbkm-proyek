@@ -37,10 +37,22 @@ function fail_request(int $status, string $message): void {
 }
 
 function require_admin(): void {
-    if (empty($_SESSION['admin_logged_in'])) {
-        header('Location: ' . (str_contains($_SERVER['SCRIPT_NAME'], '/admin/') ? 'login.php' : 'admin/login.php'));
-        exit;
+    if (!empty($_SESSION['admin_logged_in'])) {
+        global $pdo;
+        require_once __DIR__ . '/../config.php';
+        $stmt = $pdo->prepare('SELECT id, username, password FROM admin WHERE id = ?');
+        $stmt->execute([$_SESSION['admin_id'] ?? 0]);
+        $admin = $stmt->fetch();
+        $stamp = $_SESSION['admin_auth_stamp'] ?? '';
+        if ($admin && is_string($stamp) && hash_equals(hash('sha256', $admin['password']), $stamp)) {
+            $_SESSION['admin_username'] = $admin['username'];
+            return;
+        }
+        $_SESSION = [];
+        session_regenerate_id(true);
     }
+    header('Location: ' . (str_contains($_SERVER['SCRIPT_NAME'], '/admin/') ? 'login.php' : 'admin/login.php'));
+    exit;
 }
 
 function csrf_token(): string {
@@ -58,12 +70,28 @@ function require_csrf(): void {
     }
 }
 
+function require_kiosk(): void {
+    $allowed = explode(',', getenv('APP_KIOSK_ALLOWED_IPS') ?: '127.0.0.1,::1');
+    $allowed = array_map('trim', $allowed);
+    if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', $allowed, true)) {
+        fail_request(403, 'Pencatatan hanya tersedia di perangkat perpustakaan yang diizinkan. Hubungi petugas.');
+    }
+}
+
 function post_text(string $key, int $max, bool $required = true): string {
     $value = $_POST[$key] ?? '';
     if (!is_string($value) || strlen(trim($value)) > $max || ($required && trim($value) === '')) {
         throw new InvalidArgumentException('Kolom ' . $key . ' wajib diisi dengan panjang yang sesuai.');
     }
     return trim($value);
+}
+
+function record_id($value): int {
+    if (!is_string($value) || !preg_match('/^[1-9][0-9]*$/D', $value)
+        || filter_var($value, FILTER_VALIDATE_INT) === false) {
+        fail_request(422, 'ID data tidak valid.');
+    }
+    return (int)$value;
 }
 
 function sanitize($data): string {

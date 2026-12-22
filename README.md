@@ -97,6 +97,7 @@ export DB_USER='library_app'
 read -rsp 'Password database: ' DB_PASSWORD; echo
 export DB_PASSWORD
 export APP_HTTPS=0
+export APP_KIOSK_ALLOWED_IPS='127.0.0.1,::1'
 ```
 
 Lihat [`.env.example`](.env.example). **File `.env` tidak dimuat otomatis**; gunakan environment shell, PHP-FPM, atau konfigurasi hosting. Jangan commit password.
@@ -113,15 +114,15 @@ php -S 127.0.0.1:8000 -t project
 
 Buka **http://127.0.0.1:8000/** dan login di **http://127.0.0.1:8000/admin/**. Menjalankan perintah akun dengan username yang sudah ada akan mengganti password akun tersebut. Tidak ada akun default.
 
-**Produksi:** document root harus menunjuk ke `project/`, bukan root repo. Dengan demikian SQL, skrip CLI, tes, dan dokumentasi tidak ikut tersedia melalui HTTP. Aktifkan HTTPS dan `APP_HTTPS=1`; jangan set itu saat localhost HTTP karena cookie sesi tidak akan terkirim.
+**Produksi:** document root harus menunjuk ke `project/`, bukan root repo. Dengan demikian SQL, skrip CLI, tes, dan dokumentasi tidak ikut tersedia melalui HTTP. Aktifkan HTTPS dan `APP_HTTPS=1`; jangan set itu saat localhost HTTP karena cookie sesi tidak akan terkirim. Isi `APP_KIOSK_ALLOWED_IPS` dengan IP perangkat kiosk yang sebenarnya, dipisah koma; konfigurasi localhost di atas hanya untuk pengembangan.
 
 ## Upgrade instalasi lama
 
 1. Backup kode dan database; uji pembaruan pada salinan database terlebih dahulu.
 2. Impor **hanya** `database/002_security.sql`. Jangan impor ulang `schema.sql` atau `sample.sql` ke database sekolah.
-3. Atur environment database dengan kredensial pengguna aplikasi.
+3. Atur environment database dengan kredensial pengguna aplikasi dan allowlist IP kiosk. Jika memakai reverse proxy, terapkan juga pembatasan origin di proxy.
 4. Buat/ganti password admin melalui `scripts/create-admin.php`. Password plaintext versi lama tidak diterima lagi. Setelah admin baru teruji, nonaktifkan/hapus akun lama yang tidak diperlukan.
-5. Deploy kode baru dengan document root `project/`; pastikan folder session PHP berfungsi.
+5. Deploy kode baru dengan document root `project/`; pastikan folder session PHP berfungsi. Sesi admin versi lama akan diminta login ulang.
 6. Tes login, kunjungan, impor, dan ekspor sebelum membuka kembali layanan.
 
 Push GitHub **tidak otomatis mengubah server atau database sekolah**. Migrasi tetap harus dijalankan pada hosting yang digunakan.
@@ -144,23 +145,29 @@ DEMO001,Siswa Contoh A,XII RPL 1,Rekayasa Perangkat Lunak,2024
 
 ## Keamanan dan batasan
 
+Lihat [laporan audit mendalam, bukti regresi, dan batas cakupan](SECURITY.md). Lulus tes tidak berarti bebas celah.
+
 Perubahan pada versi ini:
 
 - Autentikasi admin dari database menggunakan `password_hash()`/`password_verify()`.
 - Regenerasi session ID saat login, timeout tidak aktif 30 menit, cookie HttpOnly/SameSite dan Secure pada HTTPS.
+- Akses admin diverifikasi ulang terhadap database: reset password atau penghapusan akun mencabut sesi lama.
 - Token CSRF untuk login, pencatatan, tambah/edit/hapus, impor, dan logout. Hapus/logout menggunakan POST, bukan GET.
 - Prepared statements, validasi server, dan escaping sesuai konteks output. Nama siswa tidak lagi disisipkan ke JavaScript inline.
 - Pembatasan login **10 percobaan per IP / 15 menit** dan pencatatan **60 permintaan per IP / menit**; tidak mempercayai `X-Forwarded-For`.
 - Detail error tidak ditampilkan kepada pengguna. Aktivitas login, hapus, impor, ekspor, dan logout dicatat pada error log PHP.
 - Ekspor tidak dapat diakses anonim; CSV di-stream, bukan dimuat sekaligus ke memori.
+- Pencatatan dibatasi pada IP kiosk yang dikonfigurasi melalui `APP_KIOSK_ALLOWED_IPS`, default hanya localhost. `X-Forwarded-For` dari klien tidak dipercaya.
+- ID data wajib valid; query/filter ditolak sebelum perubahan data. Impor dan ekspor CSV mempertahankan kutip/backslash sesuai format standar.
 
 **Batasan yang tetap perlu pengaturan sekolah:**
 
 - Sistem mempunyai satu peran admin; bukan sistem multi-sekolah/multi-tenant.
-- NIPD bukan bukti identitas. Form publik masih dapat dipakai untuk mencoba NIPD dan memalsukan kunjungan. Untuk operasional, batasi halaman pencatatan ke kiosk/LAN sekolah melalui firewall/reverse proxy. CSRF bukan pengganti kontrol jaringan.
+- NIPD bukan bukti identitas. Perangkat kiosk yang diizinkan tetap dapat dipakai untuk mencoba NIPD lain dan memalsukan kunjungan; perlu pengawasan fisik. Konfigurasikan IP kiosk dan batasi origin melalui firewall/reverse proxy. CSRF bukan pengganti kontrol jaringan.
+- Di balik reverse proxy, IP yang terlihat PHP bisa merupakan IP proxy. Jangan mengizinkan proxy publik tanpa pembatasan request di proxy itu sendiri. Aplikasi tidak mendukung CIDR/wildcard pada allowlist.
 - Beberapa kiosk di balik satu IP berbagi batas permintaan. Sesuaikan kapasitas secara terukur jika diperlukan.
 - Tidak ada klaim “bebas celah”. CSP masih mengizinkan inline script/style untuk mempertahankan implementasi lama.
-- Pemindaian lokal Gitleaks tidak menemukan pola rahasia pada working tree; pemindaian Semgrep belum lengkap karena error analisis. Riwayat Git lama tetap memuat kredensial default lama—jangan gunakan kembali kredensial tersebut.
+- Pemindaian lokal Gitleaks tidak menemukan pola rahasia pada working tree; Semgrep masih parsial pada bundle minified Chart.js, termasuk setelah timeout diperpanjang. Riwayat Git lama tetap memuat kredensial default lama—jangan gunakan kembali kredensial tersebut.
 
 ## Backup dan retensi data
 
@@ -187,6 +194,7 @@ Pengujian lokal dilakukan dengan PHP 8.3, MariaDB 10.11, dan Chromium Playwright
 
 - 10 pemeriksaan unit: keamanan sel CSV, penyimpanan teks, filter dan validasi tanggal/aktivitas.
 - 11 tes integrasi HTTP: otorisasi halaman/ekspor, CRUD siswa, hapus kunjungan, CSRF, validasi kunjungan, duplikasi, privasi respons tamu, pratinjau/impor/update CSV, filter ekspor, logout, dan rate limit login.
+- 12 tes regresi audit mendalam: pencabutan sesi, validasi ID/sebelum mutasi, data tidak ditemukan, ukuran/struktur unggahan, round-trip CSV, akses kiosk, dan pelestarian nilai `"0"`.
 - Tes browser: logo/identitas sekolah, tab siswa/tamu dengan keyboard, penanganan gagal dan pelestarian isian, pencatatan dan sambutan/reset, login, halaman admin/grafik, viewport 320/390/768/1024 piksel, serta reduced motion. Menghasilkan 10 screenshot pada README ini.
 
 ```bash
@@ -197,9 +205,11 @@ export TEST_ADMIN_USER='admin_uji'
 read -rsp 'Password admin uji: ' TEST_ADMIN_PASSWORD; echo
 export TEST_ADMIN_PASSWORD
 TEST_ALLOW_WRITES=1 python3 tests/integration.py
+# Dengan environment database uji yang sama tersedia untuk PHP CLI:
+TEST_ALLOW_WRITES=1 python3 tests/deep_integration.py
 ```
 
-**Jangan menjalankan tes integrasi pada database sekolah.** Tes menambah/menghapus data contoh dan sengaja mengaktifkan pembatasan login. Gunakan database uji baru untuk setiap run. Workflow [PHP MySQL regression](.github/workflows/test.yml) menjalankan lint, unit, dan integrasi pada MySQL terpisah di GitHub Actions.
+**Jangan menjalankan tes integrasi pada database sekolah.** Tes menambah/menghapus data contoh, mereset penghitung rate limit pada database uji, dan sengaja mengaktifkan pembatasan login. Gunakan database uji baru untuk setiap run. Workflow [PHP MySQL regression](.github/workflows/test.yml) menjalankan lint, unit, integrasi awal, dan regresi mendalam pada MySQL terpisah di GitHub Actions.
 
 Untuk tes browser, pasang Playwright pada virtual environment pengujian, jalankan instalasi Chromium, lalu `python tests/browser.py` dengan environment admin uji. Jangan gunakan akun produksi untuk screenshot.
 

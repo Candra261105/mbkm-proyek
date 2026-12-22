@@ -3,6 +3,7 @@ require_once 'includes/bootstrap.php';
 header('Content-Type: application/json; charset=utf-8');
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail_request(405, 'Gunakan formulir kunjungan.');
 require_csrf();
+require_kiosk();
 require_once 'config.php';
 try {
     rate_limit($pdo, 'visits', 60, 60);
@@ -30,7 +31,8 @@ try {
         fail_request(409, 'Kunjungan ini baru saja dicatat. Silakan tunggu sebentar.');
     }
     $stmt = $pdo->prepare('INSERT INTO visits (type, nipd, nama, kelas, jurusan, alamat, instansi, activity, visit_date, visit_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), CURTIME())');
-    $stmt->execute([$type, $nipd ?: null, $nama, $kelas ?: null, $jurusan ?: null, $alamat ?: null, $instansi ?: null, $activity]);
+    $values = [$type, $nipd, $nama, $kelas, $jurusan, $alamat, $instansi, $activity];
+    $stmt->execute(array_map(static fn(string $value) => $value === '' ? null : $value, $values));
     $_SESSION['last_visit'] = ['key' => $fingerprint, 'time' => time()];
     // Tidak mengirim alamat/instansi tamu kembali ke layar publik.
     echo json_encode(['success' => true, 'nama' => $nama, 'kelas' => $kelas, 'jurusan' => $jurusan, 'activity' => ucfirst($activity)]);

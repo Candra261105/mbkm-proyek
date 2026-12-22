@@ -2,6 +2,9 @@
 require_once '../includes/bootstrap.php';
 require_admin();
 require_once '../config.php';
+try {
+    [$where_clause, $params] = visit_filters($_GET);
+} catch (InvalidArgumentException $e) { fail_request(422, $e->getMessage()); }
 
 if (!isset($_SESSION['admin_logged_in'])) {
     header('Location: login.php');
@@ -11,10 +14,11 @@ if (!isset($_SESSION['admin_logged_in'])) {
 // Handle delete
 if ($_SERVER['REQUEST_METHOD'] === 'POST') require_csrf();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete'])) {
-    $id = (int)$_POST['delete'];
+    $id = record_id($_POST['delete']);
     try {
         $stmt = $pdo->prepare("DELETE FROM visits WHERE id = ?");
         $stmt->execute([$id]);
+        if ($stmt->rowCount() === 0) fail_request(404, 'Data kunjungan tidak ditemukan.');
         audit_event('visit_delete');
         $message = "Data kunjungan berhasil dihapus.";
     } catch (Exception $e) {
@@ -30,9 +34,6 @@ $type = $_GET['visitor_type'] ?? '';
 $activity = $_GET['activity'] ?? '';
 $search = $_GET['search'] ?? '';
 
-try {
-    [$where_clause, $params] = visit_filters($_GET);
-} catch (InvalidArgumentException $e) { fail_request(422, $e->getMessage()); }
 
 // Get total count
 $count_stmt = $pdo->prepare("SELECT COUNT(*) FROM visits $where_clause");

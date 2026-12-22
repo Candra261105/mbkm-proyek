@@ -11,7 +11,23 @@ if (!isset($_SESSION['admin_logged_in'])) {
 $message = '';
 $error = '';
 $preview = [];
-if ($_SERVER['REQUEST_METHOD'] === 'POST') require_csrf();
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 2097152 + 65536) {
+        fail_request(413, 'Unggahan melebihi batas 2 MB.');
+    }
+    require_csrf();
+    $file = $_FILES['excel_file'] ?? null;
+    if (!is_array($file) || !is_int($file['error'] ?? null)
+        || !is_string($file['name'] ?? null) || !is_string($file['tmp_name'] ?? null)) {
+        fail_request(422, 'Pilih satu file CSV yang valid.');
+    }
+    if (in_array($file['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || $file['size'] > 2097152) {
+        fail_request(413, 'Unggahan melebihi batas 2 MB.');
+    }
+    if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+        fail_request(422, 'Unggahan tidak lengkap. Pilih ulang file CSV.');
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
     $file = $_FILES['excel_file'];
@@ -28,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
                 }
                 
                 // Skip header row
-                $header = fgetcsv($handle);
+                $header = fgetcsv($handle, 0, ',', '"', '');
                 if ($header) $header[0] = ltrim($header[0], "\xEF\xBB\xBF");
                 if ($header !== ['NIPD', 'Nama', 'Kelas', 'Jurusan', 'Angkatan']) {
                     throw new InvalidArgumentException('Header CSV harus NIPD,Nama,Kelas,Jurusan,Angkatan.');
@@ -42,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
                 
                 $pdo->beginTransaction();
                 
-                while (($data = fgetcsv($handle)) !== FALSE) {
+                while (($data = fgetcsv($handle, 0, ',', '"', '')) !== FALSE) {
                     if (++$rows > 5000) throw new InvalidArgumentException('Maksimum 5.000 baris per impor.');
                     if (count($data) === 5 && trim($data[0]) !== '' && trim($data[1]) !== ''
                         && trim($data[2]) !== '' && trim($data[3]) !== ''
