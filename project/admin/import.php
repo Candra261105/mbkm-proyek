@@ -134,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
 <body style="background: #f5f5f5;">
     <div class="admin-header">
         <div class="admin-container">
-            <h1>📥 Import Data Siswa</h1>
+            <h1>Impor data siswa.</h1>
         </div>
     </div>
 
@@ -158,7 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
         <?php endif; ?>
 
         <div class="card">
-            <h3>📤 Upload File CSV</h3>
+            <h3>Unggah file CSV</h3>
             <form method="POST" enctype="multipart/form-data">
                 <?= csrf_field() ?>
                 <p>Maksimum 2 MB dan 5.000 baris. Gunakan template CSV UTF-8.</p>
@@ -172,7 +172,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
         </div>
 
         <div class="card">
-            <h4>📋 Format Template CSV</h4>
+            <h4>Format template CSV</h4>
             <p>File CSV harus memiliki kolom dengan urutan sebagai berikut:</p>
             <ol>
                 <li><strong>NIPD</strong> - Nomor Induk Siswa (Wajib)</li>
@@ -182,7 +182,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['excel_file'])) {
                 <li><strong>Angkatan</strong> - Tahun Angkatan (Opsional)</li>
             </ol>
             
-            <h4 style="margin-top: 20px;">📝 Contoh Format CSV:</h4>
+            <h4 style="margin-top: 20px;">Contoh format CSV</h4>
             <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; font-family: monospace; margin: 15px 0;">
 NIPD,Nama,Kelas,Jurusan,Angkatan<br>
 2024001,Ahmad Rizki Pratama,XII RPL 1,Rekayasa Perangkat Lunak,2024<br>
@@ -191,7 +191,7 @@ NIPD,Nama,Kelas,Jurusan,Angkatan<br>
             </div>
 
             <div class="alert alert-info">
-                <strong>💡 Tips Import:</strong>
+                <strong>Petunjuk impor</strong>
                 <ul style="margin-left: 20px; margin-top: 10px;">
                     <li>File dapat ditumpuk untuk update data existing</li>
                     <li>Data dengan NIPD yang sama akan diupdate otomatis</li>
@@ -209,7 +209,7 @@ NIPD,Nama,Kelas,Jurusan,Angkatan<br>
         </div>
 
         <div class="card">
-            <h4>📊 Statistik Data</h4>
+            <h4>Statistik data</h4>
             <?php
             $total_students = $pdo->query("SELECT COUNT(*) FROM students")->fetchColumn();
             $recent_imports = $pdo->query("SELECT COUNT(*) FROM students WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)")->fetchColumn();

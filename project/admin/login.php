@@ -47,8 +47,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <div class="login-container">
         <div class="login-card">
             <div class="login-header">
-                <h1>🔐 Login Admin</h1>
-                <p>Sistem Kunjungan Perpustakaan</p>
+                <a class="school-brand" href="../"><img src="../assets/brand/logo-yapensu.jpg" alt="Lambang SMK Yapensu Sungailiat" width="44" height="58"><span><strong>SMK YAPENSU</strong><span>Sungailiat, Bangka</span></span></a>
+                <h1>Ruang petugas.</h1>
+                <p>Masuk untuk mengelola kunjungan dan data perpustakaan.</p>
             </div>
 
             <?php if ($error): ?>

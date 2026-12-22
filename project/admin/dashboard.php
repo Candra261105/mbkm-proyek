@@ -27,7 +27,7 @@ $this_month_visits = $pdo->query("SELECT COUNT(*) FROM visits WHERE MONTH(visit_
     <div class="admin-header">
         <div class="admin-container">
             <div class="header-content">
-                <h1>📊 Dashboard Admin</h1>
+                <h1>Ringkasan perpustakaan.</h1>
                 <div>
                     <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['admin_username']); ?></span>
                     <form method="post" action="logout.php" style="display:inline"><?= csrf_field() ?><button class="btn btn-secondary" style="margin-left: 10px;">Logout</button></form>
@@ -59,7 +59,7 @@ $this_month_visits = $pdo->query("SELECT COUNT(*) FROM visits WHERE MONTH(visit_
         </div>
 
         <div class="card">
-            <h3>📈 Kunjungan 7 Hari Terakhir</h3>
+            <h3>Kunjungan 7 hari terakhir</h3>
             <?php
             $stmt = $pdo->query("
                 SELECT visit_date, COUNT(*) as total 
@@ -105,7 +105,7 @@ $this_month_visits = $pdo->query("SELECT COUNT(*) FROM visits WHERE MONTH(visit_
         </div>
 
         <div class="card">
-            <h3>🕒 Kunjungan Terbaru</h3>
+            <h3>Kunjungan terbaru</h3>
             <?php
             $stmt = $pdo->query("
                 SELECT * FROM visits 

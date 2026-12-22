@@ -67,7 +67,7 @@ $visits = $stmt->fetchAll();
 <body style="background: #f5f5f5;">
     <div class="admin-header">
         <div class="admin-container">
-            <h1>📋 Data Kunjungan</h1>
+            <h1>Buku kunjungan.</h1>
         </div>
     </div>
 

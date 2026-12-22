@@ -1,12 +1,24 @@
-# Sistem Kunjungan Perpustakaan
+# Perpustakaan SMK Yapensu Sungailiat
 
-Aplikasi **PHP/MySQL** untuk mencatat kunjungan siswa dan tamu, mengelola data siswa, serta membuat laporan perpustakaan. Tampilan asli dipertahankan: gradasi biru–ungu, formulir siswa/tamu, dan navigasi admin yang sama.
+Aplikasi **PHP/MySQL** untuk mencatat kunjungan siswa dan tamu, mengelola data siswa, serta membuat laporan perpustakaan **SMK Yapensu Sungailiat**. Identitas sekolah dipadukan dengan arah editorial yang terinspirasi Oodi Helsinki: warna hijau–kertas, tipografi serif, foto tempat nyata, serta formulir kunjungan yang langsung dapat digunakan.
 
 ![Formulir kunjungan siswa](docs/images/01-form-siswa.png)
 
 *Siswa memasukkan NIPD dan memilih aktivitas membaca atau meminjam. Gambar berasal dari aplikasi yang dijalankan dan diuji, bukan mockup.*
 
-> Seluruh screenshot memakai **data fiktif** pada database uji lokal. Tidak memuat data sekolah asli. Logo/nama sekolah belum tersedia dalam sumber repo ini; tidak ada identitas sekolah yang diganti atau logo baru yang dibuat.
+> Seluruh data siswa, tamu, akun admin, dan angka statistik pada screenshot adalah **data fiktif** dari database uji lokal. Logo dan foto gedung diambil dari [situs SMK Yapensu Sungailiat](https://smkyapensu.sch.id/), bukan hasil generasi AI. Foto menunjukkan **gedung sekolah**, bukan ruang perpustakaan.
+
+## Identitas dan arah tampilan
+
+- **Sekolah:** SMK Yapensu Sungailiat; nama registri SMKS YAPENSU SUNGAILIAT, NPSN **10900225**, naungan Yayasan Pendidikan Sungailiat.
+- **Logo:** lambang asli yang dipublikasikan pada situs sekolah, tidak digambar ulang atau diubah warnanya.
+- **Inspirasi:** [Oodi Helsinki](https://oodihelsinki.fi/en/) sebagai arah editorial dan hierarki informasi, bukan salinan merek atau kode.
+- **Pengunjung:** formulir siswa/tamu di sebelah pengantar pada desktop; pada ponsel, formulir didahulukan sebelum foto agar pencatatan tidak terhalang gambar besar.
+- **Petugas:** tema yang senada, tabel tanpa bayangan berlebihan, navigasi aktif jelas, serta statistik yang tidak memenuhi seluruh layar.
+- **Interaksi:** tab mendukung keyboard, status memproses, pesan gagal tanpa menghapus isian, dan penghormatan pada pengaturan reduced motion.
+- **Aset lokal:** tidak memerlukan Google Fonts, CDN foto, atau layanan eksternal saat digunakan.
+
+Sumber identitas, URL aset, dan catatan hak pemilik terdapat di [`project/assets/brand/SOURCES.md`](project/assets/brand/SOURCES.md). Aset publik tidak otomatis berlisensi bebas; pastikan persetujuan sekolah sebelum publikasi operasional. Jam buka dan foto ruang perpustakaan tidak dicantumkan karena belum ada sumber terverifikasi.
 
 ## Fitur dan cara penggunaan
 
@@ -51,7 +63,7 @@ Kunjungan yang berhasil mendapat sambutan selama tiga detik, kemudian formulir d
 
 <img src="docs/images/10-mobile.png" alt="Form siswa pada viewport ponsel 390 piksel" width="300">
 
-Screenshot viewport 390 × 844. Desain tidak diganti dengan template baru.
+Screenshot viewport 390 × 844. Layout juga diuji pada lebar 320, 768, dan 1024 piksel tanpa overflow horizontal pada halaman pengunjung.
 </details>
 
 ## Teknologi dan kebutuhan
@@ -175,7 +187,7 @@ Pengujian lokal dilakukan dengan PHP 8.3, MariaDB 10.11, dan Chromium Playwright
 
 - 10 pemeriksaan unit: keamanan sel CSV, penyimpanan teks, filter dan validasi tanggal/aktivitas.
 - 11 tes integrasi HTTP: otorisasi halaman/ekspor, CRUD siswa, hapus kunjungan, CSRF, validasi kunjungan, duplikasi, privasi respons tamu, pratinjau/impor/update CSV, filter ekspor, logout, dan rate limit login.
-- Tes browser: tab siswa/tamu, pencatatan dan sambutan/reset, login, halaman admin/grafik, serta viewport ponsel. Menghasilkan 10 screenshot pada README ini.
+- Tes browser: logo/identitas sekolah, tab siswa/tamu dengan keyboard, penanganan gagal dan pelestarian isian, pencatatan dan sambutan/reset, login, halaman admin/grafik, viewport 320/390/768/1024 piksel, serta reduced motion. Menghasilkan 10 screenshot pada README ini.
 
 ```bash
 php tests/unit.php
@@ -196,7 +208,7 @@ Untuk tes browser, pasang Playwright pada virtual environment pengujian, jalanka
 ```text
 project/                 Document root aplikasi PHP
   admin/                 Login, siswa, kunjungan, laporan, impor
-  assets/                CSS asli, JavaScript, Chart.js lokal dan lisensinya
+  assets/                CSS, JavaScript, logo/foto sekolah beserta sumbernya, Chart.js lokal
   includes/              Session, autentikasi, CSRF, validasi, navigasi bersama
   config.php             Koneksi PDO dari environment
   process_visit.php      Pencatatan siswa/tamu

@@ -101,7 +101,7 @@ $top_jurusan = $pdo->query("
 <body style="background: #f5f5f5;">
     <div class="admin-header">
         <div class="admin-container">
-            <h1>📊 Laporan Kunjungan</h1>
+            <h1>Catatan &amp; perkembangan.</h1>
         </div>
     </div>
 
@@ -123,20 +123,20 @@ $top_jurusan = $pdo->query("
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px;">
             <!-- Weekly Chart -->
             <div class="card">
-                <h3>📈 Kunjungan 7 Hari Terakhir</h3>
+                <h3>Kunjungan 7 hari terakhir</h3>
                 <canvas id="weeklyChart" width="400" height="200"></canvas>
             </div>
 
             <!-- Monthly Chart -->
             <div class="card">
-                <h3>📅 Kunjungan 12 Bulan Terakhir</h3>
+                <h3>Kunjungan 12 bulan terakhir</h3>
                 <canvas id="monthlyChart" width="400" height="200"></canvas>
             </div>
         </div>
 
         <!-- Yearly Chart -->
         <div class="card">
-            <h3>📆 Kunjungan 5 Tahun Terakhir</h3>
+            <h3>Kunjungan 5 tahun terakhir</h3>
             <canvas id="yearlyChart" width="800" height="300"></canvas>
         </div>
 
@@ -144,7 +144,7 @@ $top_jurusan = $pdo->query("
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
             <!-- Activity Stats -->
             <div class="card">
-                <h3>🎯 Statistik Aktivitas</h3>
+                <h3>Aktivitas pengunjung</h3>
                 <canvas id="activityChart" width="300" height="300"></canvas>
                 <div style="margin-top: 15px;">
                     <?php foreach ($activity_stats as $stat): ?>
@@ -158,7 +158,7 @@ $top_jurusan = $pdo->query("
 
             <!-- Type Stats -->
             <div class="card">
-                <h3>👥 Statistik Tipe Pengunjung</h3>
+                <h3>Jenis pengunjung</h3>
                 <canvas id="typeChart" width="300" height="300"></canvas>
                 <div style="margin-top: 15px;">
                     <?php foreach ($type_stats as $stat): ?>
@@ -175,7 +175,7 @@ $top_jurusan = $pdo->query("
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px;">
             <!-- Top Classes -->
             <div class="card">
-                <h3>🏆 Top 10 Kelas Paling Aktif</h3>
+                <h3>10 kelas paling aktif</h3>
                 <div class="table-responsive">
                     <table>
                         <thead>
@@ -200,7 +200,7 @@ $top_jurusan = $pdo->query("
 
             <!-- Top Jurusan -->
             <div class="card">
-                <h3>🎓 Top 10 Jurusan Paling Aktif</h3>
+                <h3>10 jurusan paling aktif</h3>
                 <div class="table-responsive">
                     <table>
                         <thead>
@@ -235,8 +235,8 @@ $top_jurusan = $pdo->query("
                 datasets: [{
                     label: 'Kunjungan',
                     data: <?php echo json_encode(array_column($weekly_data, 'count')); ?>,
-                    borderColor: '#667eea',
-                    backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                    borderColor: '#163f32',
+                    backgroundColor: 'rgba(22, 63, 50, 0.08)',
                     tension: 0.4,
                     fill: true
                 }]
@@ -265,8 +265,8 @@ $top_jurusan = $pdo->query("
                 datasets: [{
                     label: 'Kunjungan',
                     data: <?php echo json_encode(array_column($monthly_data, 'count')); ?>,
-                    backgroundColor: 'rgba(102, 126, 234, 0.8)',
-                    borderColor: '#667eea',
+                    backgroundColor: 'rgba(22, 63, 50, 0.8)',
+                    borderColor: '#163f32',
                     borderWidth: 1
                 }]
             },
@@ -294,8 +294,8 @@ $top_jurusan = $pdo->query("
                 datasets: [{
                     label: 'Kunjungan',
                     data: <?php echo json_encode(array_column($yearly_data, 'count')); ?>,
-                    borderColor: '#764ba2',
-                    backgroundColor: 'rgba(118, 75, 162, 0.1)',
+                    borderColor: '#927522',
+                    backgroundColor: 'rgba(146, 117, 34, 0.08)',
                     tension: 0.4,
                     fill: true,
                     pointRadius: 6,
@@ -325,7 +325,7 @@ $top_jurusan = $pdo->query("
                 labels: <?php echo json_encode(array_map('ucfirst', array_column($activity_stats, 'activity'))); ?>,
                 datasets: [{
                     data: <?php echo json_encode(array_column($activity_stats, 'count')); ?>,
-                    backgroundColor: ['#28a745', '#ffc107', '#17a2b8'],
+                    backgroundColor: ['#163f32', '#c8a84b', '#829176'],
                     borderWidth: 2,
                     borderColor: '#fff'
                 }]
@@ -348,7 +348,7 @@ $top_jurusan = $pdo->query("
                 labels: <?php echo json_encode(array_map(function($item) { return $item['type'] === 'student' ? 'Siswa' : 'Tamu'; }, $type_stats)); ?>,
                 datasets: [{
                     data: <?php echo json_encode(array_column($type_stats, 'count')); ?>,
-                    backgroundColor: ['#667eea', '#764ba2'],
+                    backgroundColor: ['#163f32', '#c8a84b'],
                     borderWidth: 2,
                     borderColor: '#fff'
                 }]

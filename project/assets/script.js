@@ -1,172 +1,117 @@
-function switchTab(event, tab) {
-    // Remove active class from all tabs and contents
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
-    
-    // Add active class to clicked tab and corresponding content
-    event.target.classList.add('active');
-    document.getElementById(tab + '-tab').classList.add('active');
-    
-    // Clear forms when switching tabs
-    document.getElementById('studentForm').reset();
-    document.getElementById('guestForm').reset();
+let submitting = false;
+let welcomeTimer;
+
+function switchTab(tab) {
+    if (submitting) return;
+    document.querySelectorAll('[role="tab"]').forEach(button => {
+        const active = button.id === `${tab}-choice`;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-selected', String(active));
+        button.tabIndex = active ? 0 : -1;
+    });
+    document.querySelectorAll('.tab-content').forEach(panel => {
+        const active = panel.id === `${tab}-tab`;
+        panel.classList.toggle('active', active);
+        panel.hidden = !active;
+    });
+    const feedback = document.getElementById('formFeedback');
+    if (feedback) feedback.hidden = true;
+}
+
+function feedbackMessage(error) {
+    if (error.name === 'AbortError') {
+        return 'Koneksi memerlukan waktu lebih lama. Periksa ke petugas apakah kunjungan sudah tercatat sebelum mencoba lagi.';
+    }
+    if (error instanceof TypeError || error instanceof SyntaxError) {
+        return 'Tidak dapat terhubung ke layanan. Coba lagi atau hubungi petugas; isianmu tetap tersimpan.';
+    }
+    return error.message;
 }
 
 function showWelcome(nama, details) {
     document.getElementById('welcomeName').textContent = nama;
     document.getElementById('welcomeDetails').textContent = details;
     document.getElementById('welcomeScreen').style.display = 'flex';
-    
-    // Text-to-speech
     if ('speechSynthesis' in window) {
+        speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(`Selamat datang ${nama}`);
         utterance.lang = 'id-ID';
-        utterance.rate = 0.8;
-        utterance.pitch = 1;
+        utterance.rate = 0.9;
         speechSynthesis.speak(utterance);
     }
-    
-    // Hide welcome screen after 3 seconds and reset forms
-    setTimeout(() => {
+    clearTimeout(welcomeTimer);
+    welcomeTimer = setTimeout(() => {
         document.getElementById('welcomeScreen').style.display = 'none';
-        // Reset forms
         document.getElementById('studentForm').reset();
         document.getElementById('guestForm').reset();
-        // Focus on first input
-        if (document.querySelector('.tab-content.active input')) {
-            document.querySelector('.tab-content.active input').focus();
-        }
+        document.querySelector('.tab-content.active input:not([type="hidden"])')?.focus({ preventScroll: true });
     }, 3000);
 }
 
-function submitStudentForm(event) {
+async function submitVisit(event, type) {
     event.preventDefault();
-    const formData = new FormData(event.target);
-    const submitBtn = event.target.querySelector('button[type="submit"]');
-    
-    // Disable button to prevent double submission
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Memproses...';
-    
-    fetch('process_visit.php', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            const details = `${data.kelas} - ${data.jurusan} | ${data.activity}`;
-            showWelcome(data.nama, details);
-        } else {
-            alert(data.message);
+    if (submitting) return;
+    submitting = true;
+    const form = event.target;
+    const button = form.querySelector('button[type="submit"]');
+    const originalContent = Array.from(button.childNodes, node => node.cloneNode(true));
+    const feedback = document.getElementById('formFeedback');
+    const data = new FormData(form);
+    data.set('type', type);
+    feedback.hidden = true;
+    button.disabled = true;
+    button.textContent = 'Mencatat kunjungan…';
+    form.setAttribute('aria-busy', 'true');
+    document.querySelectorAll('[role="tab"]').forEach(tab => { tab.disabled = true; });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+        const response = await fetch('process_visit.php', {
+            method: 'POST', body: data, signal: controller.signal,
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+            throw new Error(result.message || 'Kunjungan belum tercatat. Silakan coba lagi.');
         }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        alert('Terjadi kesalahan sistem. Silakan coba lagi.');
-    })
-    .finally(() => {
-        // Re-enable button
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Masuk Perpustakaan';
-    });
+        const details = type === 'student'
+            ? `${result.kelas} · ${result.jurusan} · ${result.activity}`
+            : 'Tamu · Berkunjung';
+        showWelcome(result.nama, details);
+    } catch (error) {
+        feedback.textContent = feedbackMessage(error);
+        feedback.hidden = false;
+    } finally {
+        clearTimeout(timeout);
+        submitting = false;
+        button.disabled = false;
+        button.replaceChildren(...originalContent);
+        form.removeAttribute('aria-busy');
+        document.querySelectorAll('[role="tab"]').forEach(tab => { tab.disabled = false; });
+    }
 }
 
-function submitGuestForm(event) {
-    event.preventDefault();
-    const formData = new FormData(event.target);
-    formData.append('type', 'guest');
-    formData.append('activity', 'berkunjung');
-    
-    const submitBtn = event.target.querySelector('button[type="submit"]');
-    
-    // Disable button to prevent double submission
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Memproses...';
-    
-    fetch('process_visit.php', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            const details = 'Berkunjung';
-            showWelcome(data.nama, details);
-        } else {
-            alert(data.message);
-        }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        alert('Terjadi kesalahan sistem. Silakan coba lagi.');
-    })
-    .finally(() => {
-        // Re-enable button
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Masuk Perpustakaan';
-    });
-}
+function submitStudentForm(event) { return submitVisit(event, 'student'); }
+function submitGuestForm(event) { return submitVisit(event, 'guest'); }
 
-// Auto-focus on first input when page loads
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-delete-name]').forEach(button => {
         button.addEventListener('click', event => {
             if (!confirmDelete(button.value, button.dataset.deleteName)) event.preventDefault();
         });
     });
-    const firstInput = document.querySelector('.tab-content.active input');
-    if (firstInput) {
-        firstInput.focus();
-    }
-    
-    // Add enter key support for forms
-    document.addEventListener('keypress', function(e) {
-        if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
-            const form = e.target.closest('form');
-            if (form) {
-                const submitBtn = form.querySelector('button[type="submit"]');
-                if (submitBtn && !submitBtn.disabled) {
-                    submitBtn.click();
-                }
-            }
-        }
+    document.querySelectorAll('[role="tab"]').forEach(button => {
+        button.addEventListener('keydown', event => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || submitting) return;
+            event.preventDefault();
+            let tab = button.id === 'student-choice' ? 'guest' : 'student';
+            if (event.key === 'Home') tab = 'student';
+            if (event.key === 'End') tab = 'guest';
+            switchTab(tab);
+            document.getElementById(`${tab}-choice`).focus();
+        });
     });
 });
 
-// Admin functions
 function confirmDelete(id, name) {
-    if (confirm(`Apakah Anda yakin ingin menghapus data "${name}"?`)) {
-        return true;
-    }
-    return false;
-}
-
-function exportData(type) {
-    window.location.href = `export.php?type=${type}`;
-}
-
-// Chart functions (for reports)
-function createChart(canvasId, data, options) {
-    const ctx = document.getElementById(canvasId);
-    if (ctx && typeof Chart !== 'undefined') {
-        new Chart(ctx, {
-            type: 'line',
-            data: data,
-            options: {
-                responsive: true,
-                plugins: {
-                    title: {
-                        display: true,
-                        text: options.title
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true
-                    }
-                }
-            }
-        });
-    }
+    return confirm(`Hapus data "${name}"? Penghapusan ini tidak dapat dibatalkan.`);
 }

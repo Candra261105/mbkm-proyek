@@ -90,7 +90,7 @@ $students = $stmt->fetchAll();
 <body style="background: #f5f5f5;">
     <div class="admin-header">
         <div class="admin-container">
-            <h1>👥 Data Siswa</h1>
+            <h1>Data siswa.</h1>
         </div>
     </div>
 
